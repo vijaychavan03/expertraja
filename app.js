@@ -349,9 +349,23 @@ function bindExpertButtons(container, profiles) {
   });
   container.querySelectorAll("[data-del]").forEach((b) => {
     b.addEventListener("click", async () => {
-      if (!confirm("Delete this profile?")) return;
-      await deleteProfile(b.dataset.del);
-      refreshExperts(); renderAccount();
+      // Two-tap in-page confirm (no native dialog — those get swallowed on some phones/browsers)
+      if (b.dataset.armed !== "1") {
+        b.dataset.armed = "1";
+        b.textContent = "Tap again to confirm delete";
+        b.classList.add("btn-coral");
+        setTimeout(() => { if (b.isConnected) { b.dataset.armed = ""; b.textContent = "Delete"; b.classList.remove("btn-coral"); } }, 4000);
+        return;
+      }
+      b.disabled = true;
+      try {
+        await deleteProfile(b.dataset.del);
+        refreshExperts(); renderAccount();
+      } catch (e) {
+        b.disabled = false;
+        b.dataset.armed = "";
+        b.textContent = "Delete failed — tap to retry";
+      }
     });
   });
 }
@@ -377,9 +391,6 @@ async function refreshExperts() {
 function setUser(user) {
   currentUser = user;
   const loggedIn = !!user;
-  $("loginBtn").hidden = loggedIn;
-  $("myAccountBtn").hidden = !loggedIn;
-  $("logoutBtn").hidden = !loggedIn;
   $("accountInfo").textContent = loggedIn
     ? "Namaste, " + user.email + " — you are logged in."
     : "Namaste! Browse services, or join as an expert to get leads.";
@@ -500,9 +511,7 @@ function initModals() {
 /* ---------- auth modal ---------- */
 function showAuthError(msg) { const e = $("authError"); e.textContent = msg; e.hidden = !msg; }
 function initAuth() {
-  $("loginBtn").addEventListener("click", () => { showAuthError(""); openModal("authModal"); });
   $("logoutBtn").addEventListener("click", authLogout);
-  $("myAccountBtn").addEventListener("click", renderAccount);
   $("googleBtn").addEventListener("click", async () => {
     showAuthError("");
     try { await authGoogle(); } catch (err) { showAuthError(err.message); }
@@ -623,6 +632,7 @@ function initNav() {
       if (b.dataset.nav === "home") { showView("home"); }
       else if (b.dataset.nav === "join") { openProfileForm(null); }
       else if (b.dataset.nav === "account") { renderAccount(); }
+      else if (b.dataset.nav === "install") { openInstallBar(); }
     });
   });
   $("backToHome").addEventListener("click", () => { selectedCategory = null; selectedService = null; showView("home"); });
@@ -648,6 +658,17 @@ function snoozeInstall() { setInstallSnooze(); hideInstallBar(); }
 function markInstalled() {
   storeSet("er_installed", "1");
   hideInstallBar();
+  const nb = $("navInstallBtn");
+  if (nb) nb.hidden = true; // no need for an Install button inside the installed app
+}
+async function openInstallBar() {
+  const hint = $("installHint");
+  if (await detectInstalled()) {
+    hint.textContent = "expertRaja is already installed on this phone ✓ — open it from your home screen.";
+  } else {
+    hint.textContent = "Add expertRaja to your home screen — faster, one tap away.";
+  }
+  $("installPrompt").hidden = false;
 }
 window.addEventListener("appinstalled", markInstalled); // fires when the app is installed (button or browser menu)
 async function detectInstalled() {
@@ -666,10 +687,11 @@ function initInstallPrompt() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => { /* install prompt still works via fallback */ });
   }
-  detectInstalled();
+  detectInstalled().then((installed) => { if (installed) { const nb = $("navInstallBtn"); if (nb) nb.hidden = true; } });
   setTimeout(async () => {
     if (isInstallSnoozed()) return;
     if (await detectInstalled()) return; // already installed — never show the prompt
+    $("installHint").textContent = "Add expertRaja to your home screen — faster, one tap away.";
     $("installPrompt").hidden = false;
   }, 60000); // exactly 60 seconds after page open
   $("installDismiss").addEventListener("click", snoozeInstall);
