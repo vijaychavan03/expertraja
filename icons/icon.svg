@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0E6B7A"/>
+  <path d="M256 84 L428 196 V316 C428 396 356 448 256 476 C156 448 84 396 84 316 V196 Z" fill="#0a4f5a"/>
+  <path d="M256 84 L428 196 V316 C428 396 356 448 256 476 C156 448 84 396 84 316 V196 Z" fill="none" stroke="#FF6B57" stroke-width="10"/>
+  <text x="256" y="300" font-family="Arial, Helvetica, sans-serif" font-size="170" font-weight="bold" fill="#FFFFFF" text-anchor="middle">eR</text>
+  <circle cx="256" cy="356" r="14" fill="#FF6B57"/>
+</svg>
