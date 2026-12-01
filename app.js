@@ -219,6 +219,8 @@ async function fetchProfiles(filters) {
     if (filters.city) q = q.eq("city", filters.city);
     if (filters.category) q = q.eq("category", filters.category);
     if (filters.service) q = q.eq("service", filters.service);
+    if (filters.userId) q = q.eq("user_id", filters.userId);
+    else q = q.eq("status", "approved"); // public lists show approved experts only
     const { data, error } = await q;
     if (error) { console.error(error); return []; }
     return data || [];
@@ -230,6 +232,7 @@ async function fetchProfiles(filters) {
   if (filters.category) list = list.filter((p) => p.category === filters.category);
   if (filters.service) list = list.filter((p) => p.service === filters.service);
   if (filters.userId) list = list.filter((p) => p.user_id === filters.userId);
+  else list = list.filter((p) => !p.status || p.status === "approved");
   if (filters.search) {
     const s = filters.search.toLowerCase();
     list = list.filter((p) => (p.name + " " + p.service + " " + p.category + " " + (p.area || "")).toLowerCase().includes(s));
@@ -306,9 +309,17 @@ async function setEnquiryStatus(id, status) {
 /* ============================================================
    Expert cards + lists
    ============================================================ */
+const PROFILE_STATUS_LABEL = {
+  pending: "⏳ Waiting for approval — not public yet",
+  approved: "✅ Live — visible to customers",
+  rejected: "❌ Rejected by admin",
+  disabled: "⏸ Disabled by admin — not public",
+  blocked: "🚫 Blocked by admin — not public"
+};
 function expertCard(p, opts = {}) {
   const r = displayRating(p.id);
   const where = [p.area, p.city, p.state].filter(Boolean).join(", ");
+  const statusChip = opts.mine ? `<div class="expert-meta" style="margin-top:6px"><span class="price-note">${esc(PROFILE_STATUS_LABEL[p.status] || PROFILE_STATUS_LABEL.approved)}</span></div>` : "";
   const ownerBtns = opts.mine ? `
     <div class="lead-actions">
       <button class="btn btn-ghost" data-edit="${esc(p.id)}">Edit</button>
@@ -325,6 +336,7 @@ function expertCard(p, opts = {}) {
       </div>
     </div>
     ${p.about ? `<p class="expert-about">${esc(p.about)}</p>` : ""}
+    ${statusChip}
     <div class="expert-meta">📍 ${esc(where)}</div>
     ${p.price_note ? `<div style="margin-top:8px"><span class="price-note">${esc(p.price_note)}</span></div>` : ""}
     <div class="expert-actions">
