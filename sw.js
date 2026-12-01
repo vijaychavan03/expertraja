@@ -1,5 +1,5 @@
 /* expertRaja — minimal service worker (enables PWA install + offline shell) */
-const CACHE = "expertraja-v3";
+const CACHE = "expertraja-v4";
 const CORE = [
   "./",
   "./index.html",
