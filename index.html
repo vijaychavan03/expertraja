@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>expertRaja — koi bhi service, find karo, call karo, book karo</title>
+<meta name="description" content="Find trusted local experts for 336+ services across India — carpenter se CA tak. Call or WhatsApp them directly.">
+<meta name="theme-color" content="#0E6B7A">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ===== Demo mode notice (shown only until real Supabase keys are added in config.js) ===== -->
+<div id="demoNotice" class="demo-notice" hidden>
+  Demo mode — accounts &amp; profiles are stored in this browser only. Add your Supabase keys in <b>config.js</b> to go live.
+</div>
+
+<!-- ===== Sliding banner — the very top of the page. No header / nav bar. ===== -->
+<section class="banner" id="banner" aria-label="expertRaja highlights">
+  <div class="banner-track" id="bannerTrack">
+    <div class="banner-slide slide-1">
+      <div class="brand-row">
+        <img class="brand-icon" src="icons/icon.svg" alt="expertRaja logo">
+        <span class="brand-name">expert<span>Raja</span></span>
+      </div>
+      <h1>Find Trusted Experts, Near You</h1>
+      <p class="tagline">koi bhi service - find karo, call karo, book karo</p>
+      <p class="banner-sub">Verified pros • Instant bookings • 10k+ happy customers</p>
+    </div>
+    <div class="banner-slide slide-2">
+      <div class="brand-row">
+        <img class="brand-icon" src="icons/icon.svg" alt="expertRaja logo">
+        <span class="brand-name">expert<span>Raja</span></span>
+      </div>
+      <h1>336+ Services, One Website</h1>
+      <p class="tagline">Carpenter se CA tak — har kaam ka expert</p>
+      <p class="banner-sub">Home services • Beauty • Tutors • Events • Repairs &amp; more</p>
+    </div>
+    <div class="banner-slide slide-3">
+      <div class="brand-row">
+        <img class="brand-icon" src="icons/icon.svg" alt="expertRaja logo">
+        <span class="brand-name">expert<span>Raja</span></span>
+      </div>
+      <h1>Are You an Expert? Get Customers Free</h1>
+      <p class="tagline">Apna profile banao, leads pao</p>
+      <p class="banner-sub">Create your profile in 2 minutes — customers call you directly</p>
+    </div>
+  </div>
+  <div class="banner-dots" id="bannerDots"></div>
+</section>
+
+<main class="wrap">
+
+  <!-- ===== Location + search ===== -->
+  <section class="finder card">
+    <div class="location-row">
+      <span class="loc-pin">📍</span>
+      <select id="stateSelect" aria-label="Select state"></select>
+      <select id="citySelect" aria-label="Select city"></select>
+    </div>
+    <div class="search-row">
+      <input id="searchInput" type="search" placeholder="Search for service, e.g. plumber, tutor, CA..." aria-label="Search services">
+      <button id="searchBtn" class="btn btn-coral">Search</button>
+    </div>
+    <div class="account-row">
+      <span id="accountInfo" class="account-info">Namaste! Browse services, or join as an expert to get leads.</span>
+      <span class="account-actions">
+        <button id="loginBtn" class="btn btn-teal">Log in / Sign up</button>
+        <button id="joinExpertBtn" class="btn btn-coral">Join as Expert</button>
+        <button id="myAccountBtn" class="btn btn-teal" hidden>My Account</button>
+        <button id="logoutBtn" class="btn btn-ghost" hidden>Log out</button>
+      </span>
+    </div>
+  </section>
+
+  <!-- ===== Ad Space slot 1 ===== -->
+  <div class="ad-slot" aria-label="Advertisement space">Ad Space</div>
+
+  <!-- ===== Categories (homepage view) ===== -->
+  <section id="homeView">
+    <div class="section-head">
+      <h2>Browse Services</h2>
+      <span class="section-note">24 categories • 336 services</span>
+    </div>
+    <div id="categoryGrid" class="category-grid"></div>
+
+    <!-- ===== Ad Space slot 2 ===== -->
+    <div class="ad-slot" aria-label="Advertisement space">Ad Space</div>
+
+    <div class="section-head">
+      <h2 id="expertsHeading">Top Experts Near You</h2>
+      <span class="section-note" id="expertsNote"></span>
+    </div>
+    <div id="expertGrid" class="expert-grid"></div>
+    <p id="noExperts" class="empty-note" hidden>No experts found here yet. Try another city — or be the first expert to join!</p>
+  </section>
+
+  <!-- ===== Sub-services view ===== -->
+  <section id="serviceView" hidden>
+    <button class="btn btn-ghost back-btn" id="backToHome">← All Categories</button>
+    <div class="section-head">
+      <h2 id="serviceViewTitle">Services</h2>
+    </div>
+    <div id="subServiceGrid" class="subservice-grid"></div>
+    <div class="section-head">
+      <h2 id="serviceExpertsHeading">Experts</h2>
+    </div>
+    <div id="serviceExpertGrid" class="expert-grid"></div>
+    <p id="noServiceExperts" class="empty-note" hidden>No experts for this selection yet. Be the first to join!</p>
+  </section>
+
+  <!-- ===== My Account view (my profiles + my leads) ===== -->
+  <section id="accountView" hidden>
+    <button class="btn btn-ghost back-btn" id="backFromAccount">← Back to Home</button>
+    <div class="section-head"><h2>My Expert Profiles</h2>
+      <button id="addProfileBtn" class="btn btn-coral">+ Add New Profile</button>
+    </div>
+    <div id="myProfiles" class="expert-grid"></div>
+    <p id="noProfiles" class="empty-note" hidden>You have no expert profiles yet. Add one — you can create a profile for every service you offer.</p>
+
+    <div class="section-head"><h2>My Leads <span id="leadCount" class="lead-badge" hidden>0 new</span></h2></div>
+    <div id="myLeads" class="lead-list"></div>
+    <p id="noLeads" class="empty-note" hidden>No enquiries yet. When a customer sends you an enquiry, it will appear here.</p>
+  </section>
+
+  <!-- ===== How it works ===== -->
+  <section class="how card">
+    <h2>How expertRaja works</h2>
+    <div class="how-grid">
+      <div><div class="how-num">1</div><b>Find karo</b><p>Pick your state &amp; city, choose from 336+ services.</p></div>
+      <div><div class="how-num">2</div><b>Call karo</b><p>Talk directly to the expert — Call or WhatsApp, no middleman.</p></div>
+      <div><div class="how-num">3</div><b>Book karo</b><p>Fix the time and price with the expert and get the job done.</p></div>
+    </div>
+  </section>
+
+  <!-- ===== Ad Space slot 3 ===== -->
+  <div class="ad-slot" aria-label="Advertisement space">Ad Space</div>
+
+</main>
+
+<footer class="footer">
+  <div class="brand-row center">
+    <img class="brand-icon" src="icons/icon.svg" alt="expertRaja logo">
+    <span class="brand-name">expert<span>Raja</span></span>
+  </div>
+  <p>koi bhi service - find karo, call karo, book karo</p>
+  <p class="footer-small">Made for all India • expertraja.com</p>
+</footer>
+
+<!-- ===== Bottom nav (app-style) ===== -->
+<nav class="bottom-nav">
+  <button data-nav="home" class="active"><span>🏠</span>Home</button>
+  <button data-nav="join"><span>🧑‍🔧</span>Join as Expert</button>
+  <button data-nav="account"><span>👤</span>My Account</button>
+</nav>
+
+<!-- ===== Auth modal ===== -->
+<div class="modal-backdrop" id="authModal" hidden>
+  <div class="modal">
+    <button class="modal-close" data-close="authModal">✕</button>
+    <h3>Welcome to expertRaja</h3>
+    <p class="modal-sub">Log in or create your free account.</p>
+    <button id="googleBtn" class="btn btn-google">Continue with Google</button>
+    <div class="divider"><span>or</span></div>
+    <label>Email<input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email"></label>
+    <label>Password<input id="authPassword" type="password" placeholder="Minimum 6 characters" autocomplete="current-password"></label>
+    <p id="authError" class="form-error" hidden></p>
+    <div class="modal-actions">
+      <button id="loginSubmit" class="btn btn-teal">Log in</button>
+      <button id="signupSubmit" class="btn btn-coral">Sign up free</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Expert profile form modal ===== -->
+<div class="modal-backdrop" id="profileModal" hidden>
+  <div class="modal modal-wide">
+    <button class="modal-close" data-close="profileModal">✕</button>
+    <h3 id="profileFormTitle">Create Expert Profile</h3>
+    <p class="modal-sub">You can create multiple profiles — one for each service you offer.</p>
+    <div class="form-grid">
+      <label>Your name / business name<input id="fName" type="text" placeholder="e.g. Ramesh Kumar"></label>
+      <label>Category<select id="fCategory"></select></label>
+      <label>Service<select id="fService"></select></label>
+      <label>State<select id="fState"></select></label>
+      <label>City<select id="fCity"></select></label>
+      <label>Area / locality<input id="fArea" type="text" placeholder="e.g. Andheri West"></label>
+      <label>Phone (for Call button)<input id="fPhone" type="tel" placeholder="10-digit mobile number"></label>
+      <label>WhatsApp number<input id="fWhatsapp" type="tel" placeholder="10-digit WhatsApp number"></label>
+      <label>Experience (years)<input id="fExperience" type="number" min="0" max="60" value="1"></label>
+      <label>Price note<input id="fPrice" type="text" placeholder="e.g. Visiting charge ₹199, work extra"></label>
+    </div>
+    <label>About your work<textarea id="fAbout" rows="3" placeholder="Tell customers about your experience, tools, guarantee..."></textarea></label>
+    <p id="profileError" class="form-error" hidden></p>
+    <div class="modal-actions">
+      <button id="profileSave" class="btn btn-coral">Publish Profile</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Enquiry modal ===== -->
+<div class="modal-backdrop" id="enquiryModal" hidden>
+  <div class="modal">
+    <button class="modal-close" data-close="enquiryModal">✕</button>
+    <h3 id="enquiryTitle">Send Enquiry</h3>
+    <label>Your name<input id="eName" type="text" placeholder="Your full name"></label>
+    <label>Your phone number<input id="ePhone" type="tel" placeholder="10-digit mobile number"></label>
+    <label>Message<textarea id="eMessage" rows="3" placeholder="What work do you need done?"></textarea></label>
+    <p id="enquiryError" class="form-error" hidden></p>
+    <p id="enquirySuccess" class="form-success" hidden>Enquiry sent! The expert will contact you soon.</p>
+    <div class="modal-actions">
+      <button id="enquirySend" class="btn btn-coral">Send Enquiry</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Install App prompt (appears 60 seconds after page open) ===== -->
+<div class="install-prompt" id="installPrompt" hidden>
+  <img src="icons/icon.svg" alt="expertRaja app icon" class="install-icon">
+  <div class="install-text">
+    <b>Install expertRaja App</b>
+    <p id="installHint">Add expertRaja to your home screen — faster, one tap away.</p>
+  </div>
+  <button id="installBtn" class="btn btn-coral">Install</button>
+  <button id="installDismiss" class="btn btn-ghost">Not now</button>
+</div>
+
+<script src="config.js"></script>
+<script src="data/services.js"></script>
+<script src="data/locations.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+</body>
+</html>
