@@ -636,7 +636,8 @@ function initNav() {
    Install App prompt — appears exactly 60 seconds after open
    ============================================================ */
 let deferredInstallPrompt = null;
-window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+let bipSeen = false;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; bipSeen = true; });
 function markInstalled() {
   storeSet("er_installed", "1");
   storeSet("er_install_dismissed", "1");
@@ -663,6 +664,10 @@ function initInstallPrompt() {
   setTimeout(async () => {
     if (storeGet("er_install_dismissed") === "1") return;
     if (await detectInstalled()) return; // already installed — never show the prompt
+    // Android Chrome only offers its install prompt while the app is NOT installed.
+    // If it never offered one, the app is almost certainly already on this phone — stay silent.
+    const isAndroid = /android/i.test(navigator.userAgent);
+    if (isAndroid && "BeforeInstallPromptEvent" in window && !bipSeen) return;
     $("installPrompt").hidden = false;
   }, 60000); // exactly 60 seconds after page open
   $("installDismiss").addEventListener("click", () => {
@@ -681,6 +686,9 @@ function initInstallPrompt() {
     $("installHint").textContent = isIOS
       ? "On iPhone: tap the Share button (□↑) at the bottom of Safari, then tap 'Add to Home Screen'."
       : "On Android: tap the ⋮ menu in Chrome, then tap 'Install app' or 'Add to Home screen'.";
+    // The hint has been shown once — do not keep nagging on later visits.
+    // (If they install via the menu while this page is open, "appinstalled" also hides it.)
+    storeSet("er_install_dismissed", "1");
   });
 }
 
