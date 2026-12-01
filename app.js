@@ -636,25 +636,31 @@ function initNav() {
    Install App prompt — appears exactly 60 seconds after open
    ============================================================ */
 let deferredInstallPrompt = null;
-let bipSeen = false;
-window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; bipSeen = true; });
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+const INSTALL_SNOOZE_MS = 14 * 24 * 60 * 60 * 1000; // "Not now" / ✕ silences the bar for 14 days, not forever
+function setInstallSnooze() { storeSet("er_install_snooze_until", String(Date.now() + INSTALL_SNOOZE_MS)); }
+function isInstallSnoozed() {
+  const t = parseInt(storeGet("er_install_snooze_until") || "0", 10);
+  return !!t && Date.now() < t;
+}
+function hideInstallBar() { const p = $("installPrompt"); if (p) p.hidden = true; }
+function snoozeInstall() { setInstallSnooze(); hideInstallBar(); }
 function markInstalled() {
   storeSet("er_installed", "1");
-  storeSet("er_install_dismissed", "1");
-  const p = $("installPrompt");
-  if (p) p.hidden = true;
+  hideInstallBar();
 }
 window.addEventListener("appinstalled", markInstalled); // fires when the app is installed (button or browser menu)
 async function detectInstalled() {
-  if (storeGet("er_installed") === "1") return true;
   if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone) { markInstalled(); return true; }
   if ("getInstalledRelatedApps" in navigator) {
     try {
       const apps = await navigator.getInstalledRelatedApps();
       if (apps && apps.length > 0) { markInstalled(); return true; }
-    } catch (e) { /* detection not available — fall through */ }
+      storeSet("er_installed", "0"); // Chrome's own list is authoritative: the app is NOT on this phone
+      return false;
+    } catch (e) { /* detection not available — fall through to the remembered flag */ }
   }
-  return false;
+  return storeGet("er_installed") === "1";
 }
 function initInstallPrompt() {
   if ("serviceWorker" in navigator) {
@@ -662,23 +668,17 @@ function initInstallPrompt() {
   }
   detectInstalled();
   setTimeout(async () => {
-    if (storeGet("er_install_dismissed") === "1") return;
+    if (isInstallSnoozed()) return;
     if (await detectInstalled()) return; // already installed — never show the prompt
-    // Android Chrome only offers its install prompt while the app is NOT installed.
-    // If it never offered one, the app is almost certainly already on this phone — stay silent.
-    const isAndroid = /android/i.test(navigator.userAgent);
-    if (isAndroid && "BeforeInstallPromptEvent" in window && !bipSeen) return;
     $("installPrompt").hidden = false;
   }, 60000); // exactly 60 seconds after page open
-  $("installDismiss").addEventListener("click", () => {
-    $("installPrompt").hidden = true;
-    storeSet("er_install_dismissed", "1");
-  });
+  $("installDismiss").addEventListener("click", snoozeInstall);
+  $("installClose").addEventListener("click", snoozeInstall);
   $("installBtn").addEventListener("click", async () => {
     if (deferredInstallPrompt) {
       deferredInstallPrompt.prompt();
       const choice = await deferredInstallPrompt.userChoice;
-      if (choice.outcome === "accepted") { markInstalled(); }
+      if (choice.outcome === "accepted") { markInstalled(); } else { snoozeInstall(); }
       deferredInstallPrompt = null;
       return;
     }
@@ -686,9 +686,9 @@ function initInstallPrompt() {
     $("installHint").textContent = isIOS
       ? "On iPhone: tap the Share button (□↑) at the bottom of Safari, then tap 'Add to Home Screen'."
       : "On Android: tap the ⋮ menu in Chrome, then tap 'Install app' or 'Add to Home screen'.";
-    // The hint has been shown once — do not keep nagging on later visits.
+    // The hint has been shown — keep the bar up so it can be read, but do not nag on later visits for 14 days.
     // (If they install via the menu while this page is open, "appinstalled" also hides it.)
-    storeSet("er_install_dismissed", "1");
+    setInstallSnooze();
   });
 }
 
