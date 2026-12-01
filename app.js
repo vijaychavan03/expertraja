@@ -637,13 +637,32 @@ function initNav() {
    ============================================================ */
 let deferredInstallPrompt = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+function markInstalled() {
+  storeSet("er_installed", "1");
+  storeSet("er_install_dismissed", "1");
+  const p = $("installPrompt");
+  if (p) p.hidden = true;
+}
+window.addEventListener("appinstalled", markInstalled); // fires when the app is installed (button or browser menu)
+async function detectInstalled() {
+  if (storeGet("er_installed") === "1") return true;
+  if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone) { markInstalled(); return true; }
+  if ("getInstalledRelatedApps" in navigator) {
+    try {
+      const apps = await navigator.getInstalledRelatedApps();
+      if (apps && apps.length > 0) { markInstalled(); return true; }
+    } catch (e) { /* detection not available — fall through */ }
+  }
+  return false;
+}
 function initInstallPrompt() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => { /* install prompt still works via fallback */ });
   }
-  setTimeout(() => {
+  detectInstalled();
+  setTimeout(async () => {
     if (storeGet("er_install_dismissed") === "1") return;
-    if (window.matchMedia("(display-mode: standalone)").matches) return; // already installed
+    if (await detectInstalled()) return; // already installed — never show the prompt
     $("installPrompt").hidden = false;
   }, 60000); // exactly 60 seconds after page open
   $("installDismiss").addEventListener("click", () => {
@@ -654,7 +673,7 @@ function initInstallPrompt() {
     if (deferredInstallPrompt) {
       deferredInstallPrompt.prompt();
       const choice = await deferredInstallPrompt.userChoice;
-      if (choice.outcome === "accepted") { $("installPrompt").hidden = true; storeSet("er_install_dismissed", "1"); }
+      if (choice.outcome === "accepted") { markInstalled(); }
       deferredInstallPrompt = null;
       return;
     }
