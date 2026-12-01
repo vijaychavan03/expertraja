@@ -211,6 +211,7 @@ label input,label select,label textarea{margin-top:5px;font-weight:400;color:var
 .form-success{background:#e2f7e8;color:#177245;border-radius:10px;padding:9px 12px;font-size:13.5px;margin-top:10px}
 
 /* ---------- install prompt ---------- */
+.install-prompt[hidden]{display:none}
 .install-prompt{
   position:fixed;left:12px;right:12px;bottom:86px;z-index:55;
   background:#fff;border-radius:18px;box-shadow:0 10px 34px rgba(10,79,90,.28);
