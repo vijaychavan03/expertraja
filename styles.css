@@ -212,6 +212,8 @@ label input,label select,label textarea{margin-top:5px;font-weight:400;color:var
 
 /* ---------- install prompt ---------- */
 .install-prompt[hidden]{display:none}
+.install-x{ flex:0 0 auto; width:28px; height:28px; border-radius:50%; border:1px solid #E3ECEA; background:#fff; color:#5A6B6E; font-size:13px; line-height:1; cursor:pointer; padding:0; }
+.install-x:hover{ background:#F4FAF9; color:#0E6B7A; }
 .install-prompt{
   position:fixed;left:12px;right:12px;bottom:86px;z-index:55;
   background:#fff;border-radius:18px;box-shadow:0 10px 34px rgba(10,79,90,.28);
