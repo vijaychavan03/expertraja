@@ -607,8 +607,49 @@ async function authLogout() {
   setUser(null);
   showView("home");
 }
+/* Google sign-in runs DIRECTLY with Google (their official button +
+   signInWithIdToken) so Google's account screen shows "expertRaja".
+   The old redirect route made that screen show the long Supabase
+   project URL, which looked untrustworthy to customers. If Google's
+   script is blocked (some ad-blockers), the old route is the fallback
+   behind our own button, so sign-in never fully breaks. */
+const GOOGLE_CLIENT_ID = cfg.GOOGLE_CLIENT_ID || "";
+let gsiRawNonce = "";
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function setupGoogleButton(tries = 0) {
+  if (!LIVE || !GOOGLE_CLIENT_ID) return;
+  if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+    if (tries < 20) setTimeout(() => setupGoogleButton(tries + 1), 250);
+    return;
+  }
+  gsiRawNonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const hashed = await sha256Hex(gsiRawNonce);
+  window.google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    nonce: hashed,
+    callback: async (resp) => {
+      try {
+        const { error } = await sb.auth.signInWithIdToken({ provider: "google", token: resp.credential, nonce: gsiRawNonce });
+        if (error) throw error;
+        closeModal("authModal");
+      } catch (err) {
+        showAuthError("Google sign-in failed: " + err.message);
+        setupGoogleButton(); // a used nonce cannot be reused — render a fresh button
+      }
+    }
+  });
+  const wrap = $("googleBtnReal");
+  wrap.innerHTML = "";
+  window.google.accounts.id.renderButton(wrap, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "rectangular", width: 280 });
+  wrap.hidden = false;
+  $("googleBtn").hidden = true;
+}
 async function authGoogle() {
   if (LIVE) {
+    // Fallback only (used when Google's own button could not load):
     const { error } = await sb.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: window.location.origin + window.location.pathname }
@@ -679,6 +720,7 @@ function initAuth() {
     showAuthError("");
     try { await authGoogle(); } catch (err) { showAuthError(err.message); }
   });
+  setupGoogleButton();
   $("signupSubmit").addEventListener("click", async () => {
     showAuthError("");
     const email = $("authEmail").value.trim(), password = $("authPassword").value;

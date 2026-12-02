@@ -164,6 +164,7 @@
     <h3>Welcome to expertRaja</h3>
     <p class="modal-sub">Log in or create your free account.</p>
     <button id="googleBtn" class="btn btn-google">Continue with Google</button>
+    <div id="googleBtnReal" style="display:flex;justify-content:center" hidden></div>
     <div class="divider"><span>or</span></div>
     <label>Email<input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email"></label>
     <label>Password<input id="authPassword" type="password" placeholder="Minimum 6 characters" autocomplete="current-password"></label>
@@ -288,6 +289,7 @@
 <script src="data/services.js"></script>
 <script src="data/locations.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="app.js"></script>
 </body>
 </html>
