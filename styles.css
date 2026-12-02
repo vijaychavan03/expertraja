@@ -70,11 +70,14 @@ label input,label select,label textarea{margin-top:5px;font-weight:400;color:var
 .section-note{font-size:13px;color:var(--coral);font-weight:700;white-space:nowrap}
 .back-btn{margin-top:18px}
 
-/* ---------- finder (location + search + account) ---------- */
-.finder{margin-top:-6px}
-.location-row{display:flex;gap:10px;align-items:center}
-.loc-pin{font-size:20px}
-.search-row{display:flex;gap:10px;margin-top:12px}
+/* ---------- finder (location + search + account) — compact ---------- */
+.finder{margin-top:-6px;padding:10px 12px}
+.finder select,.finder input{padding:8px 10px;font-size:14px}
+.location-row{display:flex;gap:8px;align-items:center}
+.location-row select{flex:1;min-width:0}
+.loc-pin{font-size:18px}
+.search-row{display:flex;gap:8px;margin-top:8px}
+.search-row .btn{padding:8px 16px}
 .search-row input{flex:1}
 .account-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
 .account-info{font-size:13.5px;color:var(--muted)}
@@ -145,6 +148,8 @@ label input,label select,label textarea{margin-top:5px;font-weight:400;color:var
 .stars{color:var(--gold);font-size:14px;letter-spacing:1px}
 .expert-about{font-size:13.5px;color:#3c565e;margin:10px 0;line-height:1.45}
 .price-note{display:inline-block;background:#fff1ec;color:var(--coral-dark);font-size:12.5px;font-weight:700;border-radius:8px;padding:4px 9px;margin-bottom:10px}
+.avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.expert-banner{width:calc(100% + 32px);max-width:none;margin:-16px -16px 12px;height:110px;object-fit:cover;border-radius:18px 18px 0 0;display:block}
 .expert-actions{display:flex;gap:9px;margin-top:6px}
 .enquiry-btn{width:100%;margin-top:9px;justify-content:center}
 .empty-note{color:var(--muted);font-size:14.5px;background:#fff;border-radius:12px;padding:16px;text-align:center;box-shadow:var(--shadow)}
@@ -160,6 +165,21 @@ label input,label select,label textarea{margin-top:5px;font-weight:400;color:var
 .lead-card p{font-size:13.5px;color:#3c565e;margin-top:5px}
 .lead-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .lead-actions .btn{padding:8px 13px;font-size:13px}
+
+/* ---------- admin banners / ads + reviews ---------- */
+.banner-slide.ad-slide{padding:0;height:200px}
+@media(max-width:520px){.banner-slide.ad-slide{height:160px}}
+.banner-slide.ad-slide img{width:100%;height:100%;object-fit:cover;display:block}
+.ad-slot.ad-filled{padding:0;border:none;background:none;overflow:hidden;box-shadow:var(--shadow)}
+.ad-slot.ad-filled img{width:100%;display:block}
+.stars-new{color:var(--muted);letter-spacing:0;font-size:13px}
+.link-btn{background:none;border:none;color:var(--teal);font-weight:700;font-size:13px;padding:0;text-decoration:underline;cursor:pointer}
+.review-btn{width:100%;margin-top:8px;justify-content:center}
+.star-pick{display:flex;gap:4px;margin:6px 0 2px}
+.star-pick button{background:none;border:none;font-size:34px;color:#d5e4e1;padding:0;line-height:1;cursor:pointer}
+.star-pick button.active{color:var(--gold)}
+.review-item{border-top:1px solid var(--line);padding:10px 0}
+.review-item:first-child{border-top:none}
 
 /* ---------- how it works ---------- */
 .how{margin-top:26px}
@@ -207,6 +227,19 @@ label input,label select,label textarea{margin-top:5px;font-weight:400;color:var
 .modal-actions .btn{flex:1;justify-content:center}
 .form-grid{display:grid;grid-template-columns:1fr;gap:0 12px}
 @media(min-width:640px){.form-grid{grid-template-columns:1fr 1fr}}
+/* ---------- profile photo / banner upload (profile form) ---------- */
+.photo-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:520px){.photo-row{grid-template-columns:1fr}}
+.photo-box{border:1.5px dashed var(--line);border-radius:14px;padding:10px;text-align:center}
+.photo-box [hidden]{display:none !important}
+.photo-label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:8px}
+.photo-preview{width:84px;height:84px;object-fit:cover;border-radius:50%;margin:0 auto;display:block}
+.photo-preview.banner{width:100%;height:84px;border-radius:10px}
+.photo-empty{height:84px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;background:#f4faf9;border-radius:10px}
+.photo-empty:not(.banner){width:84px;border-radius:50%;margin:0 auto}
+.photo-btns{display:flex;gap:8px;justify-content:center;margin-top:9px}
+.photo-btns .btn{padding:8px 13px;font-size:13px}
+.photo-pick{margin:0;display:inline-flex}
 .form-error{background:#ffe9e5;color:#b3351f;border-radius:10px;padding:9px 12px;font-size:13.5px;margin-top:10px}
 .form-success{background:#e2f7e8;color:#177245;border-radius:10px;padding:9px 12px;font-size:13.5px;margin-top:10px}
 

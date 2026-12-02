@@ -51,6 +51,14 @@ let selectedService = null;          // service name or null
 let searchText = "";
 let editingProfileId = null;
 let enquiryTarget = null;            // profile the enquiry modal is for
+let bannerStarted = false;           // true once the top slider has started (admin slides must land before this)
+let reviewTarget = null;             // profile the review modal is for
+let reviewRating = 0;                // stars picked in the review modal
+let reviewSummary = {};              // profileId -> { avg, count } from APPROVED reviews only
+let pendingPhotoFile = null;         // new profile photo picked in the form, uploaded on Save
+let pendingBannerFile = null;        // new banner photo picked in the form, uploaded on Save
+let photoRemoved = false;            // expert tapped Remove on the existing profile photo
+let bannerRemoved = false;           // expert tapped Remove on the existing banner
 
 /* ---------- small helpers ---------- */
 const $ = (id) => document.getElementById(id);
@@ -66,11 +74,6 @@ function avatarClass(id) {
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 997;
   return AVATARS[h % AVATARS.length];
 }
-function displayRating(id) {
-  let h = 0; const s = String(id || "x");
-  for (let i = 0; i < s.length; i++) h = (h * 37 + s.charCodeAt(i)) % 997;
-  return { stars: (4.2 + (h % 7) / 10).toFixed(1), reviews: 18 + (h % 180) };
-}
 function starRow(rating) {
   const full = Math.round(parseFloat(rating));
   return "★★★★★".slice(0, full) + "☆☆☆☆☆".slice(0, 5 - full);
@@ -83,9 +86,64 @@ function waNumber(raw) {
 function newId() { return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9); }
 
 /* ============================================================
+   Profile photos — picked in the profile form, compressed in
+   the browser (like WhatsApp does) so uploads stay small, then
+   stored in the Supabase Storage bucket "expert-photos" under
+   the expert's own folder. In demo mode a small data URL is
+   kept in the browser instead.
+   ============================================================ */
+function compressImage(file, maxW, maxH) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      // Center-crop to the target shape, then scale down to maxW x maxH
+      const targetRatio = maxW / maxH;
+      let sw = img.naturalWidth, sh = img.naturalHeight;
+      let sx = 0, sy = 0;
+      if (sw / sh > targetRatio) { const w = sh * targetRatio; sx = (sw - w) / 2; sw = w; }
+      else { const h = sw / targetRatio; sy = (sh - h) / 2; sh = h; }
+      const scale = Math.min(1, maxW / sw, maxH / sh);
+      const cw = Math.max(1, Math.round(sw * scale)), ch = Math.max(1, Math.round(sh * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = cw; canvas.height = ch;
+      canvas.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+      canvas.toBlob((b) => { if (b) resolve(b); else reject(new Error("Photo could not be processed. Please try another photo.")); }, "image/jpeg", 0.82);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That photo could not be read. Please try another one.")); };
+    img.src = url;
+  });
+}
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error("Photo could not be read."));
+    r.readAsDataURL(blob);
+  });
+}
+async function prepareProfileImage(kind, file) {
+  // kind "photo" = square profile picture, "banner" = wide cover photo.
+  // Returns the value to save in photo_url / banner_url.
+  const blob = kind === "photo" ? await compressImage(file, 512, 512) : await compressImage(file, 1280, 720);
+  if (!LIVE) return await blobToDataUrl(blob);
+  const path = currentUser.id + "/" + kind + "-" + Date.now() + ".jpg";
+  const { error } = await sb.storage.from("expert-photos").upload(path, blob, { contentType: "image/jpeg", upsert: true });
+  if (error) throw error;
+  return sb.storage.from("expert-photos").getPublicUrl(path).data.publicUrl;
+}
+function setPhotoPreview(kind, url) {
+  const img = $("f" + kind + "Preview"), empty = $("f" + kind + "Empty"), rm = $("f" + kind + "Remove");
+  if (url) { img.src = url; img.hidden = false; empty.hidden = true; rm.hidden = false; }
+  else { img.hidden = true; img.removeAttribute("src"); empty.hidden = false; rm.hidden = true; }
+}
+
+/* ============================================================
    Banner slider — auto-rotating, no header above it
    ============================================================ */
 function initBanner() {
+  bannerStarted = true;
   const track = $("bannerTrack");
   const dotsWrap = $("bannerDots");
   const count = track.children.length;
@@ -183,6 +241,12 @@ function showView(view) {
   $("homeView").hidden = view !== "home";
   $("serviceView").hidden = view !== "service";
   $("accountView").hidden = view !== "account";
+  // My Account is its own page: hide the home-page furniture while it is open
+  const pageMode = view === "account";
+  $("banner").hidden = pageMode;
+  $("finderCard").hidden = pageMode;
+  $("howCard").hidden = pageMode;
+  document.querySelectorAll(".ad-slot").forEach((el) => { el.hidden = pageMode; });
   document.querySelectorAll(".bottom-nav button").forEach((b) => {
     b.classList.toggle("active", b.dataset.nav === (view === "account" ? "account" : "home"));
   });
@@ -307,6 +371,65 @@ async function setEnquiryStatus(id, status) {
 }
 
 /* ============================================================
+   Reviews — REAL customer reviews only. A review stays
+   'pending' (invisible) until the admin approves it; cards
+   show the true average of approved reviews, or "New".
+   ============================================================ */
+const DEMO_REVIEWS_KEY = "er_demo_reviews";
+async function loadReviewSummaries(profiles) {
+  const ids = [...new Set((profiles || []).map((p) => p.id))];
+  reviewSummary = {};
+  if (!ids.length) return;
+  let rows = [];
+  if (LIVE) {
+    const { data, error } = await sb.from("reviews").select("expert_profile_id, rating")
+      .eq("status", "approved").in("expert_profile_id", ids);
+    if (error) { console.error(error); return; }
+    rows = data || [];
+  } else {
+    rows = readJSON(DEMO_REVIEWS_KEY, []).filter((r) => r.status === "approved" && ids.includes(r.expert_profile_id));
+  }
+  const acc = {};
+  rows.forEach((r) => {
+    if (!acc[r.expert_profile_id]) acc[r.expert_profile_id] = { sum: 0, count: 0 };
+    acc[r.expert_profile_id].sum += r.rating;
+    acc[r.expert_profile_id].count += 1;
+  });
+  Object.keys(acc).forEach((id) => {
+    reviewSummary[id] = { avg: acc[id].sum / acc[id].count, count: acc[id].count };
+  });
+}
+async function fetchApprovedReviews(profileId) {
+  if (LIVE) {
+    const { data, error } = await sb.from("reviews").select("*")
+      .eq("expert_profile_id", profileId).eq("status", "approved")
+      .order("created_at", { ascending: false });
+    if (error) { console.error(error); return []; }
+    return data || [];
+  }
+  return readJSON(DEMO_REVIEWS_KEY, []).filter((r) => r.expert_profile_id === profileId && r.status === "approved");
+}
+async function submitReview(profile, review) {
+  const row = {
+    expert_profile_id: profile.id,
+    expert_user_id: profile.user_id,
+    customer_name: review.name,
+    customer_phone: review.phone,
+    rating: review.rating,
+    comment: review.comment || "",
+    status: "pending"
+  };
+  if (LIVE) {
+    const { error } = await sb.from("reviews").insert(row);
+    if (error) throw error;
+    return;
+  }
+  const list = readJSON(DEMO_REVIEWS_KEY, []);
+  list.unshift({ ...row, id: newId(), status: "approved", created_at: new Date().toISOString() }); // demo only: no admin to approve
+  writeJSON(DEMO_REVIEWS_KEY, list);
+}
+
+/* ============================================================
    Expert cards + lists
    ============================================================ */
 const PROFILE_STATUS_LABEL = {
@@ -317,7 +440,10 @@ const PROFILE_STATUS_LABEL = {
   blocked: "🚫 Blocked by admin — not public"
 };
 function expertCard(p, opts = {}) {
-  const r = displayRating(p.id);
+  const sum = reviewSummary[p.id];
+  const ratingHtml = sum && sum.count > 0
+    ? `<div class="stars">${starRow(sum.avg)} <b>${sum.avg.toFixed(1)}</b> <span class="expert-meta">(${sum.count} review${sum.count === 1 ? "" : "s"}) • ${esc(p.city || "")}</span> <button class="link-btn" data-reviews="${esc(p.id)}">Read reviews</button></div>`
+    : `<div class="stars stars-new">✦ New — no reviews yet <span class="expert-meta">• ${esc(p.city || "")}</span></div>`;
   const where = [p.area, p.city, p.state].filter(Boolean).join(", ");
   const statusChip = opts.mine ? `<div class="expert-meta" style="margin-top:6px"><span class="price-note">${esc(PROFILE_STATUS_LABEL[p.status] || PROFILE_STATUS_LABEL.approved)}</span></div>` : "";
   const ownerBtns = opts.mine ? `
@@ -327,12 +453,13 @@ function expertCard(p, opts = {}) {
     </div>` : "";
   return `
   <article class="expert-card">
+    ${p.banner_url ? `<img class="expert-banner" src="${esc(p.banner_url)}" alt="" loading="lazy">` : ""}
     <div class="expert-top">
-      <div class="avatar ${avatarClass(p.id)}">${esc(initials(p.name))}</div>
+      <div class="avatar ${avatarClass(p.id)}">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="${esc(p.name)}" loading="lazy">` : esc(initials(p.name))}</div>
       <div>
         <div class="expert-name">${esc(p.name)} <span class="verified" title="Profile on expertRaja">✔</span></div>
         <div class="expert-meta">${esc(p.service)} • ${p.experience_years || 0}+ yrs experience</div>
-        <div class="stars">${starRow(r.stars)} <b>${r.stars}</b> <span class="expert-meta">(${r.reviews} reviews) • ${esc(p.city || "")}</span></div>
+        ${ratingHtml}
       </div>
     </div>
     ${p.about ? `<p class="expert-about">${esc(p.about)}</p>` : ""}
@@ -343,7 +470,8 @@ function expertCard(p, opts = {}) {
       <a class="btn btn-call" href="tel:+91${esc(String(p.phone || "").replace(/\D/g, "").slice(-10))}">📞 Call</a>
       <a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${esc(waNumber(p.whatsapp))}?text=${encodeURIComponent("Namaste, I found you on expertRaja. I need your service: " + p.service)}">💬 WhatsApp</a>
     </div>
-    ${opts.mine ? ownerBtns : `<button class="btn btn-coral enquiry-btn" data-enquiry="${esc(p.id)}">Send Enquiry</button>`}
+    ${opts.mine ? ownerBtns : `<button class="btn btn-coral enquiry-btn" data-enquiry="${esc(p.id)}">Send Enquiry</button>
+    <button class="btn btn-ghost review-btn" data-review="${esc(p.id)}">⭐ Write a Review</button>`}
   </article>`;
 }
 function bindExpertButtons(container, profiles) {
@@ -351,6 +479,18 @@ function bindExpertButtons(container, profiles) {
     b.addEventListener("click", () => {
       const p = profiles.find((x) => x.id === b.dataset.enquiry);
       if (p) openEnquiry(p);
+    });
+  });
+  container.querySelectorAll("[data-review]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const p = profiles.find((x) => x.id === b.dataset.review);
+      if (p) openReview(p);
+    });
+  });
+  container.querySelectorAll("[data-reviews]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const p = profiles.find((x) => x.id === b.dataset.reviews);
+      if (p) openReviewsList(p);
     });
   });
   container.querySelectorAll("[data-edit]").forEach((b) => {
@@ -384,13 +524,17 @@ function bindExpertButtons(container, profiles) {
 async function refreshExperts() {
   // Homepage list — filtered by location + search
   const homeProfiles = await fetchProfiles({ state: loc.state, city: loc.city, search: searchText });
+  // Service view list — filtered by category/service + location
+  let svcProfiles = null;
+  if (selectedCategory) {
+    svcProfiles = await fetchProfiles({ state: loc.state, city: loc.city, category: selectedCategory, service: selectedService });
+  }
+  await loadReviewSummaries([...homeProfiles, ...(svcProfiles || [])]);
   $("expertGrid").innerHTML = homeProfiles.map((p) => expertCard(p)).join("");
   $("noExperts").hidden = homeProfiles.length > 0;
   $("expertsNote").textContent = loc.city ? "in " + loc.city : loc.state ? "in " + loc.state : "all India";
   bindExpertButtons($("expertGrid"), homeProfiles);
-  // Service view list — filtered by category/service + location
-  if (selectedCategory) {
-    const svcProfiles = await fetchProfiles({ state: loc.state, city: loc.city, category: selectedCategory, service: selectedService });
+  if (svcProfiles) {
     $("serviceExpertGrid").innerHTML = svcProfiles.map((p) => expertCard(p)).join("");
     $("noServiceExperts").hidden = svcProfiles.length > 0;
     bindExpertButtons($("serviceExpertGrid"), svcProfiles);
@@ -476,6 +620,7 @@ async function renderAccount() {
   if (!currentUser) { openModal("authModal"); return; }
   showView("account");
   const mine = await fetchProfiles({ userId: currentUser.id });
+  await loadReviewSummaries(mine);
   $("myProfiles").innerHTML = mine.map((p) => expertCard(p, { mine: true })).join("");
   $("noProfiles").hidden = mine.length > 0;
   bindExpertButtons($("myProfiles"), mine);
@@ -574,9 +719,28 @@ function openProfileForm(existing) {
   $("fExperience").value = existing ? (existing.experience_years ?? 1) : 1;
   $("fPrice").value = existing ? (existing.price_note || "") : "";
   $("fAbout").value = existing ? (existing.about || "") : "";
+  pendingPhotoFile = null; pendingBannerFile = null;
+  photoRemoved = false; bannerRemoved = false;
+  $("fPhoto").value = ""; $("fBanner").value = "";
+  setPhotoPreview("Photo", existing ? (existing.photo_url || "") : "");
+  setPhotoPreview("Banner", existing ? (existing.banner_url || "") : "");
   openModal("profileModal");
 }
 function initProfileForm() {
+  $("fPhoto").addEventListener("change", () => {
+    const f = $("fPhoto").files[0];
+    if (!f) return;
+    pendingPhotoFile = f; photoRemoved = false;
+    setPhotoPreview("Photo", URL.createObjectURL(f));
+  });
+  $("fBanner").addEventListener("change", () => {
+    const f = $("fBanner").files[0];
+    if (!f) return;
+    pendingBannerFile = f; bannerRemoved = false;
+    setPhotoPreview("Banner", URL.createObjectURL(f));
+  });
+  $("fPhotoRemove").addEventListener("click", () => { pendingPhotoFile = null; photoRemoved = true; setPhotoPreview("Photo", ""); });
+  $("fBannerRemove").addEventListener("click", () => { pendingBannerFile = null; bannerRemoved = true; setPhotoPreview("Banner", ""); });
   $("fCategory").addEventListener("change", () => fillServiceSelect($("fService"), $("fCategory").value, null));
   $("fState").addEventListener("change", () => fillCities($("fCity"), $("fState").value, "", "Select city"));
   $("joinExpertBtn").addEventListener("click", () => openProfileForm(null));
@@ -599,14 +763,21 @@ function initProfileForm() {
     };
     if (!profile.name || !profile.state || !profile.city) { err.textContent = "Please fill your name, state and city."; err.hidden = false; return; }
     if (profile.phone.replace(/\D/g, "").length < 10) { err.textContent = "Please enter a valid 10-digit phone number — customers will call this number."; err.hidden = false; return; }
+    const saveBtn = $("profileSave");
+    const saveLabel = editingProfileId ? "Save Changes" : "Publish Profile";
     try {
+      if (pendingPhotoFile) { saveBtn.textContent = "Uploading photo…"; profile.photo_url = await prepareProfileImage("photo", pendingPhotoFile); }
+      else if (photoRemoved) profile.photo_url = null;
+      if (pendingBannerFile) { saveBtn.textContent = "Uploading banner…"; profile.banner_url = await prepareProfileImage("banner", pendingBannerFile); }
+      else if (bannerRemoved) profile.banner_url = null;
+      saveBtn.textContent = saveLabel;
       if (editingProfileId) { const { user_id, ...patch } = profile; await updateProfile(editingProfileId, patch); }
       else { await createProfile(profile); }
       closeModal("profileModal");
       alert("Your expert profile is live on expertRaja!");
       refreshExperts();
       renderAccount();
-    } catch (e2) { err.textContent = e2.message; err.hidden = false; }
+    } catch (e2) { saveBtn.textContent = saveLabel; err.textContent = e2.message; err.hidden = false; }
   });
 }
 
@@ -635,6 +806,86 @@ function initEnquiry() {
       setTimeout(() => closeModal("enquiryModal"), 1600);
     } catch (e2) { err.textContent = e2.message; err.hidden = false; }
   });
+}
+
+/* ---------- reviews ---------- */
+function paintStarPick() {
+  document.querySelectorAll("#rStars button").forEach((b) => {
+    b.classList.toggle("active", parseInt(b.dataset.star, 10) <= reviewRating);
+  });
+}
+function openReview(profile) {
+  reviewTarget = profile;
+  reviewRating = 0;
+  paintStarPick();
+  $("reviewTitle").textContent = "Rate " + profile.name;
+  $("reviewError").hidden = true;
+  $("reviewSuccess").hidden = true;
+  $("reviewSend").hidden = false;
+  $("rName").value = ""; $("rPhone").value = ""; $("rComment").value = "";
+  openModal("reviewModal");
+}
+async function openReviewsList(profile) {
+  $("reviewsListTitle").textContent = "Reviews for " + profile.name;
+  $("reviewsList").innerHTML = `<p class="empty-note">Loading…</p>`;
+  openModal("reviewsListModal");
+  const rows = await fetchApprovedReviews(profile.id);
+  $("reviewsList").innerHTML = rows.length ? rows.map((r) => `
+    <div class="review-item">
+      <div><b>${esc(r.customer_name)}</b> <span class="stars">${starRow(r.rating)}</span></div>
+      <div class="expert-meta">${new Date(r.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</div>
+      ${r.comment ? `<p class="expert-about">“${esc(r.comment)}”</p>` : ""}
+    </div>`).join("")
+    : `<p class="empty-note">No reviews yet. Be the first to review this expert!</p>`;
+}
+function initReview() {
+  document.querySelectorAll("#rStars button").forEach((b) => {
+    b.addEventListener("click", () => { reviewRating = parseInt(b.dataset.star, 10); paintStarPick(); });
+  });
+  $("reviewSend").addEventListener("click", async () => {
+    const err = $("reviewError");
+    const name = $("rName").value.trim(), phone = $("rPhone").value.trim(), comment = $("rComment").value.trim();
+    if (!name || phone.replace(/\D/g, "").length < 10) {
+      err.textContent = "Please enter your name and a valid 10-digit phone number.";
+      err.hidden = false; return;
+    }
+    if (!reviewRating) { err.textContent = "Please tap the stars to give a rating."; err.hidden = false; return; }
+    try {
+      await submitReview(reviewTarget, { name, phone, rating: reviewRating, comment });
+      err.hidden = true;
+      $("reviewSuccess").hidden = false;
+      $("reviewSend").hidden = true;
+      setTimeout(() => closeModal("reviewModal"), 1800);
+    } catch (e2) { err.textContent = e2.message; err.hidden = false; }
+  });
+}
+
+/* ============================================================
+   Banners / ads — the admin controls these from the admin
+   panel (site_banners table). Active 'top' banners replace
+   the default slider slides; ad1/ad2/ad3 fill the Ad Space
+   slots. If the admin has set none, the defaults stay.
+   ============================================================ */
+async function loadBanners() {
+  if (!LIVE) return;
+  try {
+    const { data, error } = await sb.from("site_banners").select("*")
+      .eq("is_active", true).order("sort_order", { ascending: true });
+    if (error || !data) return;
+    const tops = data.filter((b) => b.slot === "top");
+    if (tops.length && !bannerStarted) {
+      $("bannerTrack").innerHTML = tops.map((b) => `
+        <div class="banner-slide ad-slide">${b.link_url ? `<a href="${esc(b.link_url)}" target="_blank" rel="noopener">` : ""}<img src="${esc(b.image_url)}" alt="${esc(b.title || "Advertisement")}" loading="lazy">${b.link_url ? "</a>" : ""}</div>`).join("");
+    }
+    [["ad1", "adSlot1"], ["ad2", "adSlot2"], ["ad3", "adSlot3"]].forEach(([slot, elId]) => {
+      const b = data.find((x) => x.slot === slot);
+      const el = $(elId);
+      if (b && el) {
+        el.innerHTML = `${b.link_url ? `<a href="${esc(b.link_url)}" target="_blank" rel="noopener">` : ""}<img src="${esc(b.image_url)}" alt="${esc(b.title || "Advertisement")}" loading="lazy">${b.link_url ? "</a>" : ""}`;
+        el.classList.add("ad-filled");
+      }
+    });
+  } catch (e) { /* keep the default banners and Ad Space slots */ }
 }
 
 /* ---------- nav + misc wiring ---------- */
@@ -700,6 +951,10 @@ function initInstallPrompt() {
     navigator.serviceWorker.register("sw.js").catch(() => { /* install prompt still works via fallback */ });
   }
   detectInstalled().then((installed) => { if (installed) { const nb = $("navInstallBtn"); if (nb) nb.hidden = true; } });
+  // Re-check whenever the visitor returns to this tab — if the app was installed
+  // in the meantime (e.g. via the browser menu), the Install button must disappear.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) detectInstalled(); });
+  window.addEventListener("pageshow", () => detectInstalled());
   setTimeout(async () => {
     if (isInstallSnoozed()) return;
     if (await detectInstalled()) return; // already installed — never show the prompt
@@ -731,15 +986,18 @@ function initInstallPrompt() {
    ============================================================ */
 document.addEventListener("DOMContentLoaded", async () => {
   if (!LIVE) $("demoNotice").hidden = false;
-  initBanner();
   initLocation();
   renderCategories();
   initModals();
   initAuth();
   initProfileForm();
   initEnquiry();
+  initReview();
   initNav();
   initInstallPrompt();
   await restoreSession();
   refreshExperts();
+  // Admin banners load first (they may replace the slider), then the slider starts.
+  // If banners are slow, the default slider starts anyway after 2.5 seconds.
+  Promise.race([loadBanners(), new Promise((r) => setTimeout(r, 2500))]).then(() => initBanner());
 });

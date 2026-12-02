@@ -55,7 +55,7 @@
 <main class="wrap">
 
   <!-- ===== Location + search ===== -->
-  <section class="finder card">
+  <section class="finder card" id="finderCard">
     <div class="location-row">
       <span class="loc-pin">📍</span>
       <select id="stateSelect" aria-label="Select state"></select>
@@ -68,7 +68,7 @@
   </section>
 
   <!-- ===== Ad Space slot 1 ===== -->
-  <div class="ad-slot" aria-label="Advertisement space">Ad Space</div>
+  <div class="ad-slot" id="adSlot1" aria-label="Advertisement space">Ad Space</div>
 
   <!-- ===== Categories (homepage view) ===== -->
   <section id="homeView">
@@ -79,7 +79,7 @@
     <div id="categoryGrid" class="category-grid"></div>
 
     <!-- ===== Ad Space slot 2 ===== -->
-    <div class="ad-slot" aria-label="Advertisement space">Ad Space</div>
+    <div class="ad-slot" id="adSlot2" aria-label="Advertisement space">Ad Space</div>
 
     <div class="section-head">
       <h2 id="expertsHeading">Top Experts Near You</h2>
@@ -125,7 +125,7 @@
   </section>
 
   <!-- ===== How it works ===== -->
-  <section class="how card">
+  <section class="how card" id="howCard">
     <h2>How expertRaja works</h2>
     <div class="how-grid">
       <div><div class="how-num">1</div><b>Find karo</b><p>Pick your state &amp; city, choose from 336+ services.</p></div>
@@ -135,7 +135,7 @@
   </section>
 
   <!-- ===== Ad Space slot 3 ===== -->
-  <div class="ad-slot" aria-label="Advertisement space">Ad Space</div>
+  <div class="ad-slot" id="adSlot3" aria-label="Advertisement space">Ad Space</div>
 
 </main>
 
@@ -193,6 +193,27 @@
       <label>Experience (years)<input id="fExperience" type="number" min="0" max="60" value="1"></label>
       <label>Price note<input id="fPrice" type="text" placeholder="e.g. Visiting charge ₹199, work extra"></label>
     </div>
+    <div class="photo-row">
+      <div class="photo-box">
+        <span class="photo-label">Profile photo</span>
+        <img id="fPhotoPreview" class="photo-preview" alt="Profile photo preview" hidden>
+        <div id="fPhotoEmpty" class="photo-empty">No photo</div>
+        <div class="photo-btns">
+          <label class="btn btn-ghost photo-pick">📷 Choose<input id="fPhoto" type="file" accept="image/*" hidden></label>
+          <button type="button" id="fPhotoRemove" class="btn btn-ghost" hidden>Remove</button>
+        </div>
+      </div>
+      <div class="photo-box">
+        <span class="photo-label">Banner photo (cover)</span>
+        <img id="fBannerPreview" class="photo-preview banner" alt="Banner photo preview" hidden>
+        <div id="fBannerEmpty" class="photo-empty banner">No banner</div>
+        <div class="photo-btns">
+          <label class="btn btn-ghost photo-pick">🖼 Choose<input id="fBanner" type="file" accept="image/*" hidden></label>
+          <button type="button" id="fBannerRemove" class="btn btn-ghost" hidden>Remove</button>
+        </div>
+      </div>
+    </div>
+    <p class="expert-meta">Photos are optional — profiles with a photo get more calls. Big photos are automatically made smaller.</p>
     <label>About your work<textarea id="fAbout" rows="3" placeholder="Tell customers about your experience, tools, guarantee..."></textarea></label>
     <p id="profileError" class="form-error" hidden></p>
     <p class="expert-meta">New profiles appear publicly after a quick admin approval. You can see the status anytime in My Account.</p>
@@ -215,6 +236,39 @@
     <div class="modal-actions">
       <button id="enquirySend" class="btn btn-coral">Send Enquiry</button>
     </div>
+  </div>
+</div>
+
+<!-- ===== Write a review modal ===== -->
+<div class="modal-backdrop" id="reviewModal" hidden>
+  <div class="modal">
+    <button class="modal-close" data-close="reviewModal">✕</button>
+    <h3 id="reviewTitle">Rate this expert</h3>
+    <p class="modal-sub">Your review will appear publicly after a quick admin approval.</p>
+    <label>Your name<input id="rName" type="text" placeholder="Your full name"></label>
+    <label>Your phone number<input id="rPhone" type="tel" placeholder="10-digit mobile number"></label>
+    <div class="star-pick" id="rStars" aria-label="Your rating">
+      <button type="button" data-star="1" aria-label="1 star">★</button>
+      <button type="button" data-star="2" aria-label="2 stars">★</button>
+      <button type="button" data-star="3" aria-label="3 stars">★</button>
+      <button type="button" data-star="4" aria-label="4 stars">★</button>
+      <button type="button" data-star="5" aria-label="5 stars">★</button>
+    </div>
+    <label>Your review<textarea id="rComment" rows="3" placeholder="How was the work? Was the expert on time, fair price, good quality?"></textarea></label>
+    <p id="reviewError" class="form-error" hidden></p>
+    <p id="reviewSuccess" class="form-success" hidden>Thank you! Your review was sent — it will appear after approval.</p>
+    <div class="modal-actions">
+      <button id="reviewSend" class="btn btn-coral">Send Review</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Read reviews modal ===== -->
+<div class="modal-backdrop" id="reviewsListModal" hidden>
+  <div class="modal">
+    <button class="modal-close" data-close="reviewsListModal">✕</button>
+    <h3 id="reviewsListTitle">Reviews</h3>
+    <div id="reviewsList"></div>
   </div>
 </div>
 
