@@ -645,7 +645,8 @@ async function setupGoogleButton(tries = 0) {
   wrap.innerHTML = "";
   window.google.accounts.id.renderButton(wrap, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "rectangular", width: 280 });
   wrap.hidden = false;
-  $("googleBtn").hidden = true;
+  // Inline display:none — the .btn class styling overrides the hidden attribute.
+  $("googleBtn").style.display = "none";
 }
 async function authGoogle() {
   if (LIVE) {
