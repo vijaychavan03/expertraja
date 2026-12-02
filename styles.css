@@ -180,6 +180,7 @@ label input,label select,label textarea{margin-top:5px;font-weight:400;color:var
 .star-pick button.active{color:var(--gold)}
 .review-item{border-top:1px solid var(--line);padding:10px 0}
 .review-item:first-child{border-top:none}
+.modal-head h2{padding-right:30px}
 
 /* ---------- how it works ---------- */
 .how{margin-top:26px}

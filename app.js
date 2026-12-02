@@ -521,15 +521,7 @@ function bindExpertButtons(container, profiles) {
     });
   });
 }
-async function refreshExperts() {
-  // Homepage list — filtered by location + search
-  const homeProfiles = await fetchProfiles({ state: loc.state, city: loc.city, search: searchText });
-  // Service view list — filtered by category/service + location
-  let svcProfiles = null;
-  if (selectedCategory) {
-    svcProfiles = await fetchProfiles({ state: loc.state, city: loc.city, category: selectedCategory, service: selectedService });
-  }
-  await loadReviewSummaries([...homeProfiles, ...(svcProfiles || [])]);
+function renderExpertLists(homeProfiles, svcProfiles) {
   $("expertGrid").innerHTML = homeProfiles.map((p) => expertCard(p)).join("");
   $("noExperts").hidden = homeProfiles.length > 0;
   $("expertsNote").textContent = loc.city ? "in " + loc.city : loc.state ? "in " + loc.state : "all India";
@@ -539,6 +531,20 @@ async function refreshExperts() {
     $("noServiceExperts").hidden = svcProfiles.length > 0;
     bindExpertButtons($("serviceExpertGrid"), svcProfiles);
   }
+}
+async function refreshExperts() {
+  // Homepage list — filtered by location + search
+  const homeProfiles = await fetchProfiles({ state: loc.state, city: loc.city, search: searchText });
+  // Service view list — filtered by category/service + location
+  let svcProfiles = null;
+  if (selectedCategory) {
+    svcProfiles = await fetchProfiles({ state: loc.state, city: loc.city, category: selectedCategory, service: selectedService });
+  }
+  // Show the cards immediately, then upgrade them with real review ratings
+  // when those arrive — the list must never wait on the reviews query.
+  renderExpertLists(homeProfiles, svcProfiles);
+  await loadReviewSummaries([...homeProfiles, ...(svcProfiles || [])]);
+  renderExpertLists(homeProfiles, svcProfiles);
 }
 
 /* ============================================================
